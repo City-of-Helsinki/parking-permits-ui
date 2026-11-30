@@ -1,4 +1,5 @@
 /* eslint-disable no-magic-numbers */
+import { ApolloError } from '@apollo/client';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import * as gql from '../../graphql/permitGqlClient';
@@ -291,6 +292,27 @@ describe('usePermitState', () => {
         'https://example.com/pay?user=user-1',
         '_self'
       );
+    });
+
+    it('sets error state and rethrows when the checkout API returns HTTP 400', async () => {
+      const { result } = await setup();
+      const requestError = new ApolloError({
+        networkError: new Error(
+          'Response not successful: Received status code 400'
+        ),
+      });
+      mocked.createOrder.mockRejectedValue(requestError);
+      let rejectedError: unknown;
+
+      await act(async () => {
+        await result.current.createOrderRequest().catch(error => {
+          rejectedError = error;
+        });
+      });
+
+      expect(rejectedError).toBe(requestError);
+      expect(result.current.getStatus()).toBe('error');
+      expect(result.current.getErrorMessage()).toContain('400');
     });
 
     it('createOrderRequest does not redirect without a checkout url', async () => {
