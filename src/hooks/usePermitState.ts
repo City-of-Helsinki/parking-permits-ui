@@ -109,9 +109,9 @@ const usePermitState = (): PermitActions => {
       if (order.checkoutUrl) {
         window.open(`${order.checkoutUrl}?user=${profileUser}`, '_self');
       }
-    } catch (error_) {
-      onError(error_ as ParkingPermitError[]);
-      throw error_;
+    } catch (errors) {
+      onError(errors as ParkingPermitError[]);
+      throw errors;
     }
   }, [user]);
 

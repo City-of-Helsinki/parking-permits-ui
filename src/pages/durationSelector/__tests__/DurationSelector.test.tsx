@@ -1,18 +1,36 @@
+import { ApolloError } from '@apollo/client';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { FetchStatus } from '../../../client/types';
 import { PermitStateContext } from '../../../hooks/permitProvider';
+import { UserProfileContext } from '../../../hooks/userProfileProvider';
+import en from '../../../i18n/en.json';
+import fi from '../../../i18n/fi.json';
+import sv from '../../../i18n/sv.json';
 import {
   ParkingContractType,
   Permit,
   PermitActions,
+  ProfileActions,
   Product,
   ROUTES,
   STEPPER,
   UserAddress,
+  UserProfile,
 } from '../../../types';
 import DurationSelector from '../DurationSelector';
+
+const missingEmailTranslations: Record<
+  'en' | 'fi' | 'sv',
+  Record<string, string>
+> = { en, fi, sv };
+const missingEmailTranslationKeys = [
+  'pages.durationSelector.DurationSelector.missingEmail.title',
+  'pages.durationSelector.DurationSelector.missingEmail.message',
+  'pages.durationSelector.DurationSelector.missingEmail.profileLink',
+  'pages.durationSelector.DurationSelector.missingEmail.close',
+];
 
 vi.mock('../../../common/permit/Permit', () => ({
   default: ({ permits }: { permits: Permit[] }) => (
@@ -93,19 +111,37 @@ const createContext = (draft: Permit[], valid: Permit[] = []) => ({
   getValidPermits: vi.fn(() => valid),
   getStatus: vi.fn<() => FetchStatus>(() => 'loaded'),
   getErrorMessage: vi.fn(() => 'test error'),
+  clearErrorMessage: vi.fn(),
   updatePermit: vi.fn(),
   createOrderRequest: vi.fn(),
 });
 
-const renderPage = (context: ReturnType<typeof createContext>) =>
+const renderPage = (
+  context: ReturnType<typeof createContext>,
+  profile: { email: string | undefined } = { email: 'test@example.com' },
+  profileStatus: FetchStatus = 'loaded',
+  profileError?: string
+) =>
   render(
     <MemoryRouter initialEntries={['/test']}>
       <PermitStateContext.Provider value={context as unknown as PermitActions}>
-        <Routes>
-          <Route path="/test" element={<DurationSelector />} />
-          <Route path={ROUTES.ADDRESS} element={<div>address page</div>} />
-          <Route path={ROUTES.PERMIT_PRICES} element={<div>prices page</div>} />
-        </Routes>
+        <UserProfileContext.Provider
+          value={
+            {
+              getProfile: () => profile as UserProfile,
+              getStatus: () => profileStatus,
+              getErrorMessage: () => profileError,
+            } as unknown as ProfileActions
+          }>
+          <Routes>
+            <Route path="/test" element={<DurationSelector />} />
+            <Route path={ROUTES.ADDRESS} element={<div>address page</div>} />
+            <Route
+              path={ROUTES.PERMIT_PRICES}
+              element={<div>prices page</div>}
+            />
+          </Routes>
+        </UserProfileContext.Provider>
       </PermitStateContext.Provider>
     </MemoryRouter>
   );
@@ -114,6 +150,15 @@ const continueButton = () =>
   screen.getByRole('button', { name: /actionBtn.continue/ });
 
 describe('DurationSelector', () => {
+  it.each(['en', 'fi', 'sv'] as const)(
+    'has missing-email dialog translations in %s',
+    language => {
+      for (const key of missingEmailTranslationKeys) {
+        expect(missingEmailTranslations[language][key]).toBeTruthy();
+      }
+    }
+  );
+
   it('redirects without an address or without draft permits', () => {
     const noAddress = createContext([createPermit()]);
     noAddress.getSelectedAddress.mockReturnValue(undefined);
@@ -123,6 +168,35 @@ describe('DurationSelector', () => {
 
     renderPage(createContext([]));
     expect(screen.getByText('prices page')).toBeInTheDocument();
+  });
+
+  it.each(['waiting', 'loading'] as const)(
+    'keeps checkout blocked while the profile is %s',
+    async profileStatus => {
+      const context = createContext([createPermit()]);
+      renderPage(context, { email: undefined }, profileStatus);
+
+      const button = continueButton();
+      expect(button).toBeDisabled();
+
+      await userEvent.click(button);
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(context.createOrderRequest).not.toHaveBeenCalled();
+    }
+  );
+
+  it('shows the profile error instead of the missing-email dialog', async () => {
+    const context = createContext([createPermit()]);
+    renderPage(context, { email: undefined }, 'error', 'Profile unavailable');
+
+    expect(screen.getByText('Profile unavailable')).toBeInTheDocument();
+    expect(continueButton()).toBeDisabled();
+
+    await userEvent.click(continueButton());
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(context.createOrderRequest).not.toHaveBeenCalled();
   });
 
   it('renders zone, car details, error and vehicle copyright', () => {
@@ -280,6 +354,91 @@ describe('DurationSelector', () => {
     expect(button).toHaveTextContent('actionBtn.continue');
     expect(button.querySelector('svg')).toBeNull();
   });
+
+  it('clears the order spinner and shows an error when checkout fails', async () => {
+    const context = createContext([createPermit()]);
+    const requestError = new ApolloError({
+      networkError: new Error(
+        'Response not successful: Received status code 400'
+      ),
+    });
+    context.createOrderRequest.mockImplementation(() => {
+      context.getStatus.mockReturnValue('error');
+      context.getErrorMessage.mockReturnValue(requestError.message);
+      return Promise.reject(requestError);
+    });
+    renderPage(context);
+
+    await userEvent.click(screen.getByText('set contract'));
+    await userEvent.click(screen.getByText('set start'));
+    await userEvent.click(continueButton());
+
+    expect(await screen.findByText(requestError.message)).toBeInTheDocument();
+    expect(continueButton()).toBeEnabled();
+  });
+
+  it.each([
+    'Email is required to create an order',
+    'Sähköpostiosoite on pakollinen tilausta tehtäessä.',
+    'En e-postadress krävs för att skapa en beställning.',
+  ])(
+    'shows the missing email dialog for API error "%s"',
+    async errorMessage => {
+      const context = createContext([createPermit()]);
+      context.createOrderRequest.mockImplementation(() => {
+        context.getStatus.mockReturnValue('error');
+        context.getErrorMessage.mockReturnValue(errorMessage);
+        context.clearErrorMessage.mockImplementation(() => {
+          context.getStatus.mockReturnValue('loaded');
+        });
+        return Promise.reject([{ message: errorMessage }]);
+      });
+      renderPage(context);
+
+      await userEvent.click(screen.getByText('set contract'));
+      await userEvent.click(screen.getByText('set start'));
+      await userEvent.click(continueButton());
+
+      expect(await screen.findByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByText('message')).toBeInTheDocument();
+      expect(context.clearErrorMessage).toHaveBeenCalledOnce();
+      expect(continueButton()).toBeEnabled();
+    }
+  );
+
+  it.each(['', '   ', undefined])(
+    'blocks checkout and links to the profile when email is missing (%s)',
+    async email => {
+      const originalEnv = window['_env_'];
+      const profileUrl = 'https://profile.example.test';
+      window['_env_'] = {
+        ...originalEnv,
+        REACT_APP_PROFILE_UI_URL: profileUrl,
+      };
+
+      try {
+        const context = createContext([createPermit()]);
+        renderPage(context, { email });
+
+        await userEvent.click(screen.getByText('set contract'));
+        await userEvent.click(screen.getByText('set start'));
+        await userEvent.click(continueButton());
+
+        expect(screen.getByRole('dialog')).toBeInTheDocument();
+        expect(screen.getByText('message')).toBeInTheDocument();
+        expect(
+          screen.getByRole('link', { name: 'profileLink' })
+        ).toHaveAttribute('href', profileUrl);
+        expect(context.createOrderRequest).not.toHaveBeenCalled();
+        expect(continueButton()).toBeEnabled();
+
+        await userEvent.click(screen.getByRole('button', { name: 'close' }));
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      } finally {
+        window['_env_'] = originalEnv;
+      }
+    }
+  );
 
   it('navigates back to permit prices', async () => {
     renderPage(createContext([createPermit()]));

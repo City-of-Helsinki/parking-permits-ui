@@ -63,13 +63,13 @@ const useProfile = (): ProfileActions => {
           setProfile(userProfile);
           i18n.changeLanguage(userProfile.language);
         }
-      } catch (error) {
+      } catch (e) {
         setStatus('error');
         let errorMessage = 'common.genericError';
-        if (error instanceof ApolloError) {
-          errorMessage = formatErrors(error);
-        } else if (error instanceof Error) {
-          errorMessage = error.message;
+        if (e instanceof ApolloError) {
+          errorMessage = formatErrors(e);
+        } else if (e instanceof Error) {
+          errorMessage = e.message;
         }
         setError(errorMessage);
       }
