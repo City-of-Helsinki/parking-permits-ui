@@ -1,6 +1,6 @@
 {
   "secondarySubscriptionDates": "Valitse toiselle tunnukselle alkamispäivä, jolloin ensimmäinen tunnus on voimassa.",
-  "secondaryPermitDates": "Toisen luvan koko keston on mahduttava ensimmäisen luvan voimassaoloaikaan. Valitse sopiva alkamispäivä ja lyhyempi kesto tai jatka ensimmäistä lupaa.",
+  "secondaryPermitDates": "Toinen pysäköintitunnus maksaa 1,5 kertaa ensimmäisen tunnuksen hinnan. Määräaikaisen toisen tunnuksen koko voimassaoloajan tulee mahtua ensimmäisen tunnuksen voimassaoloaikaan. Tarvittaessa jatka ensin ensimmäistä tunnusta. Jos ensimmäinen tunnuksesi on jatkuvaveloitteinen, voit ostaa sen rinnalle jatkuvaveloitteisen toisen tunnuksen.",
   "common.PurchaseNotification.notification.alert-2.payment.label": "2. tilaus on kesken",
   "common.PurchaseNotification.notification.alert-2.payment.message": "Kun 2. tilauksen käsittely on valmis, saat sähköpostiisi ilmoituksen tunnuksen onnistuneesta käyttöönotosta. Muutosten tekeminen tai ajoneuvojen lisääminen palvelussa on evätty käsittelyn ajan. Jos käsittely jostain syystä pitkittyy, olethan yhteydessä asiakaspalveluun.",
   "common.PurchaseNotification.notification.alert-2.label": "2. tunnus ei vielä ole voimassa",
