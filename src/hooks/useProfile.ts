@@ -1,3 +1,4 @@
+import { ApolloError } from '@apollo/client';
 import { ApolloQueryResult } from '@apollo/client/core/types';
 import { isEmpty } from 'lodash';
 import { getApiTokensFromStorage } from 'hds-react';
@@ -46,21 +47,31 @@ const useProfile = (): ProfileActions => {
   useEffect(() => {
     const fetchProfile = async () => {
       setStatus('loading');
-      const MY_PROFILE_QUERY = myProfileQueryDocument;
-      const result: ApolloQueryResult<ProfileQueryResult> =
-        await profileGqlClient?.query({
-          errorPolicy: 'all',
-          query: MY_PROFILE_QUERY,
-        });
-      if (result.errors) {
+      try {
+        const result: ApolloQueryResult<ProfileQueryResult> =
+          await profileGqlClient?.query({
+            errorPolicy: 'all',
+            query: myProfileQueryDocument,
+          });
+        if (result.errors) {
+          setStatus('error');
+          setError(formatErrors(result.errors));
+        } else {
+          setError(undefined);
+          const { profile: userProfile } = result.data;
+          setStatus('loaded');
+          setProfile(userProfile);
+          i18n.changeLanguage(userProfile.language);
+        }
+      } catch (error) {
         setStatus('error');
-        setError(formatErrors(result.errors));
-      } else {
-        setError(undefined);
-        const { profile: userProfile } = result.data;
-        setStatus('loaded');
-        setProfile(userProfile);
-        i18n.changeLanguage(userProfile.language);
+        let errorMessage = 'common.genericError';
+        if (error instanceof ApolloError) {
+          errorMessage = formatErrors(error);
+        } else if (error instanceof Error) {
+          errorMessage = error.message;
+        }
+        setError(errorMessage);
       }
     };
     if (hasApiToken && !profileLoaded) {

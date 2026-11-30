@@ -271,11 +271,11 @@ describe('usePermitState', () => {
       expect(result.current.getErrorMessage()).toBeUndefined();
     });
 
-    it('currently reports "loaded" with an error message when fetching permits fails', async () => {
+    it('sets error status when fetching permits fails', async () => {
       const { result } = await setup();
       mocked.getAllPermits.mockRejectedValue('Fetch failure');
       await act(() => result.current.fetchPermits());
-      expect(result.current.getStatus()).toBe('loaded');
+      expect(result.current.getStatus()).toBe('error');
       expect(result.current.getErrorMessage()).toBe('Fetch failure');
     });
   });
