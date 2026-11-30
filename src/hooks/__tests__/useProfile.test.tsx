@@ -1,3 +1,4 @@
+import { ApolloError } from '@apollo/client';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { getApiTokensFromStorage } from 'hds-react';
 import { useIsAuthorizationReady } from '../../client/useIsAuthReady';
@@ -133,6 +134,26 @@ it('reports GraphQL errors and leaves the profile unloaded', async () => {
 
   expect(result.current.getProfile()).toBeUndefined();
   expect(result.current.getErrorMessage()).toBe('Profile unavailable');
+  expect(mockChangeLanguage).not.toHaveBeenCalled();
+});
+
+it('reports rejected profile requests and leaves the profile unloaded', async () => {
+  const client = createClient();
+  client.query.mockRejectedValue(
+    new ApolloError({
+      networkError: new Error('Request failed with status 400'),
+    })
+  );
+  mockTokens.mockReturnValue({ 'profile-token': 'token' });
+  mockGetClient.mockReturnValue(client as never);
+  mockAuthReady.mockReturnValue([true, false]);
+
+  const { result } = renderHook(() => useProfile());
+
+  await waitFor(() => expect(result.current.getStatus()).toBe('error'));
+
+  expect(result.current.getProfile()).toBeUndefined();
+  expect(result.current.getErrorMessage()).toContain('status 400');
   expect(mockChangeLanguage).not.toHaveBeenCalled();
 });
 

@@ -54,9 +54,9 @@ const usePermitState = (): PermitActions => {
         } else if (!selectedAddress) {
           setSelectedAddress(profileCtx?.getAddresses()[0]);
         }
+        setStatus('loaded');
       })
       .catch(onError);
-    setStatus('loaded');
   }, [profileCtx, selectedAddress]);
 
   const updatePermit = useCallback(
