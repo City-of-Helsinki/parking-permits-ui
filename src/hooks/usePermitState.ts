@@ -104,9 +104,14 @@ const usePermitState = (): PermitActions => {
   const createOrderRequest = useCallback(async () => {
     setStatus('loading');
     const profileUser = user?.profile?.sub;
-    const order = await createOrder();
-    if (order.checkoutUrl) {
-      window.open(`${order?.checkoutUrl}?user=${profileUser}`, '_self');
+    try {
+      const order = await createOrder();
+      if (order.checkoutUrl) {
+        window.open(`${order.checkoutUrl}?user=${profileUser}`, '_self');
+      }
+    } catch (error_) {
+      onError(error_ as ParkingPermitError[]);
+      throw error_;
     }
   }, [user]);
 
