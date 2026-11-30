@@ -19,7 +19,9 @@ import { v4 as uuidv4 } from 'uuid';
 import Permit from '../../common/permit/Permit';
 import PermitType from '../../common/permitType/PermitType';
 import { PermitStateContext } from '../../hooks/permitProvider';
+import { UserProfileContext } from '../../hooks/userProfileProvider';
 import usePurchaseTime from '../../hooks/usePurchaseTime';
+import MissingEmailDialog from './MissingEmailDialog';
 import {
   ParkingContractType,
   Permit as PermitModel,
@@ -28,6 +30,7 @@ import {
   STEPPER,
 } from '../../types';
 import {
+  formatErrors,
   formatPermitStartDate,
   formatPermitEndDate,
   formatMonthlyPrice,
@@ -38,13 +41,25 @@ import './durationSelector.scss';
 
 const MAX_MONTH = 12;
 const T_PATH = 'pages.durationSelector.DurationSelector';
+const MISSING_EMAIL_ERRORS = [
+  'Email is required to create an order',
+  'Sähköpostiosoite on pakollinen tilausta tehtäessä.',
+  'En e-postadress krävs för att skapa en beställning.',
+];
 
 const DurationSelector = (): React.ReactElement => {
   const { t: gt } = useTranslation();
   const { t } = useTranslation('translation', { keyPrefix: T_PATH });
   const permitCtx = useContext(PermitStateContext);
+  const profileCtx = useContext(UserProfileContext);
+  const profile = profileCtx?.getProfile();
+  const profileStatus = profileCtx?.getStatus();
+  const isProfileLoading =
+    profileStatus !== 'loaded' && profileStatus !== 'error';
   const navigate = useNavigate();
   const [orderRequest, setOrderRequest] = useState<boolean>(false);
+  const [missingEmailDialogOpen, setMissingEmailDialogOpen] =
+    useState<boolean>(false);
   const [contractTypeChecked, setContractTypeChecked] =
     useState<boolean>(false);
   const [startTypeChecked, setStartTypeChecked] = useState<boolean>(false);
@@ -92,13 +107,32 @@ const DurationSelector = (): React.ReactElement => {
   }
 
   const sendPurchaseOrderRequest = () => {
+    if (profileStatus !== 'loaded') {
+      return;
+    }
+
+    if (!profile?.email?.trim()) {
+      setMissingEmailDialogOpen(true);
+      return;
+    }
+
     const now = new Date();
     setPurchaseTime(now);
     if (hasInvalidDates(now)) {
       return;
     }
-    permitCtx?.createOrderRequest();
     setOrderRequest(true);
+    const request = permitCtx?.createOrderRequest();
+    void request?.catch(error => {
+      setOrderRequest(false);
+      const errorMessage = formatErrors(error, '');
+      if (
+        MISSING_EMAIL_ERRORS.some(message => errorMessage.includes(message))
+      ) {
+        permitCtx?.clearErrorMessage();
+        setMissingEmailDialogOpen(true);
+      }
+    });
   };
 
   const updatePermitData = (
@@ -217,6 +251,11 @@ const DurationSelector = (): React.ReactElement => {
       {permitCtx?.getStatus() === 'error' && (
         <Notification type="error">{permitCtx?.getErrorMessage()}</Notification>
       )}
+      {profileStatus === 'error' && (
+        <Notification type="error">
+          {gt(profileCtx?.getErrorMessage() || 'common.genericError')}
+        </Notification>
+      )}
       {primaryPermit && (
         <PermitType
           primaryPermit={primaryPermit}
@@ -312,13 +351,20 @@ const DurationSelector = (): React.ReactElement => {
         <Button
           theme={ButtonPresetTheme.Black}
           className="action-btn"
-          iconStart={orderRequest ? <LoadingSpinner small /> : undefined}
-          iconEnd={orderRequest ? undefined : <IconArrowRight />}
+          iconStart={
+            orderRequest || isProfileLoading ? (
+              <LoadingSpinner small />
+            ) : undefined
+          }
+          iconEnd={
+            orderRequest || isProfileLoading ? undefined : <IconArrowRight />
+          }
           onClick={() => sendPurchaseOrderRequest()}
           disabled={
             invalidDates ||
             !registrationNumbers?.length ||
             orderRequest ||
+            profileStatus !== 'loaded' ||
             !isChecked
           }>
           {t('actionBtn.continue')}
@@ -333,6 +379,10 @@ const DurationSelector = (): React.ReactElement => {
           {t('actionBtn.back')}
         </Button>
       </div>
+      <MissingEmailDialog
+        isOpen={missingEmailDialogOpen}
+        onClose={() => setMissingEmailDialogOpen(false)}
+      />
     </div>
   );
 };

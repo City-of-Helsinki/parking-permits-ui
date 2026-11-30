@@ -116,7 +116,8 @@ const createPermitContext = () => ({
 const createProfileContext = () =>
   ({
     getProfile: () => ({ firstName: 'Test' } as UserProfile),
-  } as ProfileActions);
+    getStatus: vi.fn<() => FetchStatus>(() => 'loaded'),
+  } as unknown as ProfileActions);
 
 const pageTree = (
   Page: React.ComponentType,
