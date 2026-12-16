@@ -86,7 +86,7 @@
     "prettier-plugin-organize-imports": "^2.3.4",
     "tsx": "^4.23.15",
     "typescript-eslint": "^8.72.1",
-    "vite": "^8.3.5",
+    "vite": "^8.3.7",
     "vitest": "^5.0.5"
   }
 }
